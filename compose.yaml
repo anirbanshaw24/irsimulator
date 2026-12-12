@@ -1,0 +1,21 @@
+services:
+  simulator:
+    build: .
+    restart: unless-stopped
+    ports:
+      - "127.0.0.1:8765:8765"
+    environment:
+      IRSIMULATOR_API_TOKEN: "${IRSIMULATOR_API_TOKEN:?Set a token of at least 16 characters}"
+    volumes:
+      - simulator-data:/data
+    read_only: true
+    tmpfs:
+      - /tmp
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
+
+volumes:
+  simulator-data:
+

@@ -1,0 +1,63 @@
+name: CI
+
+on:
+  push:
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        python-version: ["3.11", "3.12", "3.13"]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: ${{ matrix.python-version }}
+      - name: Test
+        run: |
+          python -m unittest discover -v
+          python -m compileall -q irsimulator tests
+      - name: Build wheel
+        run: python -m pip wheel . --no-deps --wheel-dir dist
+
+  container:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build image
+        run: docker build --tag irsimulator:ci .
+      - name: Verify container
+        env:
+          IRSIMULATOR_API_TOKEN: ci-test-token-which-is-long-enough
+        run: |
+          set -euo pipefail
+          docker run --detach --rm --name irsimulator-ci \
+            --publish 127.0.0.1:18765:8765 \
+            --env IRSIMULATOR_API_TOKEN \
+            irsimulator:ci
+          trap 'docker stop irsimulator-ci >/dev/null 2>&1 || true' EXIT
+          for attempt in {1..20}; do
+            if curl --fail --silent http://127.0.0.1:18765/health >/dev/null; then
+              break
+            fi
+            sleep 1
+          done
+          test "$(curl --silent --output /dev/null --write-out '%{http_code}' \
+            http://127.0.0.1:18765/profiles)" = "401"
+          curl --fail --silent \
+            -H "Authorization: Bearer ${IRSIMULATOR_API_TOKEN}" \
+            -H 'Content-Type: application/json' \
+            --data '{"id":"ci-tv","name":"CI TV","brand":"Test","protocol":"NEC","address":1,"commands":{"power":1}}' \
+            http://127.0.0.1:18765/profiles >/dev/null
+          curl --fail --silent \
+            -H "Authorization: Bearer ${IRSIMULATOR_API_TOKEN}" \
+            -H 'Content-Type: application/json' \
+            --data '{"profile_id":"ci-tv","command":"power"}' \
+            http://127.0.0.1:18765/transmit | grep --fixed-strings '"delivered": true'
+

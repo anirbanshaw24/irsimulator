@@ -1,0 +1,17 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "irsimulator"
+version = "0.1.0"
+description = "Software simulation of an IR remote, controller, and target appliance"
+readme = "README.md"
+requires-python = ">=3.11"
+
+[project.scripts]
+irsimulator = "irsimulator.cli:main"
+
+[tool.setuptools.packages.find]
+include = ["irsimulator*"]
+
